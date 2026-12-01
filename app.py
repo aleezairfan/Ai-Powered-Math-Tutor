@@ -1,5 +1,6 @@
 import streamlit as st
-import anthropic
+from google import genai
+from google.genai import types
 
 st.set_page_config(page_title="AI Math Tutor", page_icon="🧮")
 st.title("🧮 AI Math Tutor")
@@ -17,7 +18,7 @@ Rules:
 - Keep responses short and encouraging.
 - Write math using LaTeX with $...$ for inline and $$...$$ for display."""
 
-client = anthropic.Anthropic(api_key=st.secrets["ANTHROPIC_API_KEY"])
+client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -38,15 +39,26 @@ if prompt := st.chat_input("Type a math problem, e.g. Solve 3x + 5 = 20"):
     with st.chat_message("user"):
         st.markdown(prompt)
 
+    # Gemini calls the AI's role "model" instead of "assistant"
+    contents = [
+        types.Content(
+            role="user" if m["role"] == "user" else "model",
+            parts=[types.Part.from_text(text=m["content"])],
+        )
+        for m in st.session_state.messages
+    ]
+
     with st.chat_message("assistant"):
         with st.spinner("Thinking..."):
-            response = client.messages.create(
-                model="claude-sonnet-5-5",
-                max_tokens=1000,
-                system=SYSTEM_PROMPT,
-                messages=st.session_state.messages,
-            )
-            reply = response.content[0].text
+            try:
+                response = client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=contents,
+                    config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+                )
+                reply = response.text
+            except Exception:
+                reply = "Sorry, I hit a limit or a hiccup. Wait a minute and try again."
         st.markdown(reply)
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
